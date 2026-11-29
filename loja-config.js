@@ -39,7 +39,15 @@ Depois é só abrir o ícone "Kellen" e me mandar mensagem ou foto! 💜`],
 
 Toque no sininho "🔔 Avisos" aqui no chat (na linha de botões, ao lado de "Ver catálogo") e escolha "Permitir". Assim você recebe um aviso no celular quando eu tiver novidades! 💜
 
-📱 iPhone: abra o chat pelo ícone "Kellen" na tela inicial. No Safari comum o sininho não aparece.`]
+📱 iPhone: abra o chat pelo ícone "Kellen" na tela inicial. No Safari comum o sininho não aparece.`],
+  ["Convite avisos", `🔔 Quer saber das novidades primeiro? 💜
+
+Ative os avisos em 3 toques:
+1️⃣ Abra o chat: https://kellencortadores.github.io/chat/cliente.html
+2️⃣ Toque em 🔔 Avisos
+3️⃣ Toque em Permitir
+
+📱 iPhone: abra pelo ícone "Kellen" na Tela de Início.`]
 ];
 
 // Situação de cada conversa (menu no painel)
