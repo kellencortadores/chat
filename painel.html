@@ -162,6 +162,22 @@ button#lupa{font-size:1.15rem}
 #pedidos .env button[aria-pressed=true]{outline:3px solid var(--butter)}
 #pedidos .env label{display:flex;gap:6px;align-items:center;font-size:.9rem}
 #pedidos .env small{color:var(--mute)}
+.top{flex-wrap:wrap}
+#push{display:none;flex-direction:column;gap:10px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line);max-height:70vh;overflow:auto}
+#push.on{display:flex}
+#push form{display:flex;flex-direction:column;gap:8px;max-width:520px}
+#push label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mute)}
+#push .lin{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#push button.sec{background:none;color:var(--berry);border:1px solid var(--line);font-weight:500}
+#push details{font-size:.85rem;color:var(--mute);display:flex;flex-direction:column;gap:6px;max-width:520px}
+#push details[open] summary{margin-bottom:6px}
+#pCont{font-size:.9rem}
+#pSt{font-size:.9rem;min-height:1.2em}
+#pSt.err{color:#B3261E}
+@media(prefers-color-scheme:dark){#pSt.err{color:#F2B8B5}}
+#pHist{display:flex;flex-direction:column;gap:4px;font-size:.9rem}
+#pHist .h small{display:block;color:var(--mute)}
+#pHist .vazio{color:var(--mute)}
 #dlgMarca{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 #dlgMarca[hidden]{display:none}
 #fMarca{background:var(--surf);color:var(--ink);border-radius:16px;padding:16px;width:min(420px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
@@ -180,10 +196,11 @@ button#lupa{font-size:1.15rem}
 <form id="login"><input id="em" type="email" placeholder="Seu e-mail" autocomplete="username"><input id="pw" type="password" placeholder="Senha" autocomplete="current-password"><button>Entrar</button></form>
 <div id="erro"></div>
 <div id="desk">
-<div class="top"><b>Conversas</b><span id="count"></span><button id="filaBtn" type="button" aria-expanded="false" aria-controls="fila">📥 Fila</button><button id="itensBtn" type="button" aria-expanded="false" aria-controls="itens">📌 Itens</button><button id="resBtn" type="button" aria-expanded="false" aria-controls="resumo">📋 Pendências</button><button id="som" type="button" aria-pressed="true">🔔 Som ligado</button><button id="sair" type="button">Sair</button></div>
+<div class="top"><b>Conversas</b><span id="count"></span><button id="filaBtn" type="button" aria-expanded="false" aria-controls="fila">📥 Fila</button><button id="itensBtn" type="button" aria-expanded="false" aria-controls="itens">📌 Itens</button><button id="resBtn" type="button" aria-expanded="false" aria-controls="resumo">📋 Pendências</button><button id="pushBtn" type="button" aria-expanded="false" aria-controls="push">🔔 Push</button><button id="som" type="button" aria-pressed="true">🔔 Som ligado</button><button id="sair" type="button">Sair</button></div>
 <div id="alertas" role="alert"></div>
 <div id="fila" role="region" aria-label="Fila para o notebook"></div>
 <div id="itens" role="region" aria-label="Itens marcados em todas as conversas"></div>
+<div id="push" role="region" aria-label="Notificações push"></div>
 <div id="resumo" role="region" aria-label="Pendências de atendimento"></div>
 <div class="cols">
 <div id="list"></div>
@@ -202,9 +219,10 @@ button#lupa{font-size:1.15rem}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,setDoc,getDocs,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,writeBatch,getDoc,arrayUnion,arrayRemove,deleteField} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,setDoc,getDocs,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,writeBatch,getDoc,arrayUnion,arrayRemove,deleteField,getCountFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 import {CATALOGO_URL,RESPOSTAS,SITUACOES} from "./loja-config.js";
+import * as LOJACFG from "./loja-config.js";
 
 const $=i=>document.getElementById(i);
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
@@ -1238,10 +1256,125 @@ function desenharItens(){
 }
 $("itensBtn").onclick=()=>{const on=$("itens").classList.toggle("on");$("itensBtn").setAttribute("aria-expanded",String(on));desenharItens()};
 
+// ---- 🔔 Notificações push (envio manual) ----
+// O FCM só aceita envio com uma chave de serviço, que não pode ficar no navegador.
+// Por isso o painel dispara um workflow gratuito do GitHub Actions (enviar-push.yml),
+// que lê os aparelhos no Firestore e faz o envio. O resultado volta para cá pelo Firestore.
+const PUSHCFG=LOJACFG.PUSH_GITHUB||{};
+let offPush=null,pushMontado=false,pushOcupado=false,pushEnvioId="";
+const ghGet=()=>{try{return localStorage.getItem("ghPushToken")||""}catch(e){return ""}};
+const ghSet=v=>{try{v?localStorage.setItem("ghPushToken",v):localStorage.removeItem("ghPushToken")}catch(e){}};
+async function contarAparelhos(){try{return (await getCountFromServer(collection(db,"pushTokens"))).data().count}catch(e){return null}}
+function pushStatus(t,ruim){const s=$("pSt");if(!s)return;s.textContent=t||"";s.className=ruim?"err":""}
+async function atualizarContagem(){
+  const el=$("pCont");if(!el)return;
+  el.textContent="📱 Contando aparelhos…";
+  const n=await contarAparelhos();
+  el.textContent=n==null?"📱 Não consegui contar os aparelhos (confira as regras do Firestore para pushTokens)."
+    :n===0?"📱 Nenhum aparelho autorizou as notificações ainda."
+    :"📱 "+n+(n===1?" aparelho receberá":" aparelhos receberão")+" a notificação.";
+  return n;
+}
+const GH_ERROS={
+  401:"O token do GitHub é inválido ou expirou. Gere outro em “Acesso do GitHub”.",
+  403:"O token do GitHub não tem permissão. Ele precisa de “Actions: Read and write” neste repositório.",
+  404:"Repositório ou workflow não encontrado (ou o token não enxerga o repositório). Confira PUSH_GITHUB no loja-config.js.",
+  422:"O GitHub recusou o pedido: confira se o enviar-push.yml está na branch “"+(PUSHCFG.ref||"main")+"” e se tem workflow_dispatch."
+};
+function textoEnvio(d){
+  if(d.status==="concluido"){
+    if(!d.total)return"✔ Concluído, mas não havia aparelhos cadastrados.";
+    return"✔ "+(d.enviados||0)+" enviado(s)"+(d.falhas?" · "+d.falhas+" falha(s)":"")+(d.removidos?" · "+d.removidos+" aparelho(s) antigo(s) removido(s)":"");
+  }
+  if(d.status==="erro")return"✖ "+(d.erro||"erro no envio");
+  const ms=d.criado&&d.criado.toMillis?d.criado.toMillis():Date.now();
+  return Date.now()-ms>5*60000?"⚠ sem resposta do GitHub (veja a aba Actions do repositório)":"⏳ aguardando o GitHub enviar…";
+}
+function desenharHistPush(snap){
+  const h=$("pHist");if(!h)return;h.innerHTML="";
+  const t=document.createElement("b");t.textContent="Últimos envios";h.appendChild(t);
+  if(snap.empty){const v=document.createElement("div");v.className="vazio";v.textContent="Nenhum envio ainda.";h.appendChild(v)}
+  snap.forEach(d=>{
+    const x=d.data(),row=document.createElement("div");row.className="h";
+    const q=x.criado&&x.criado.toDate?x.criado.toDate().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"agora";
+    const a=document.createElement("span");a.textContent=q+" · "+(x.titulo||"");
+    const b=document.createElement("small");b.textContent=textoEnvio(x);
+    row.append(a,b);h.appendChild(row);
+    if(d.id===pushEnvioId&&x.status!=="aguardando"){pushStatus(textoEnvio(x),x.status==="erro");pushEnvioId="";atualizarContagem()}
+  });
+}
+function ouvirPush(){
+  if(offPush)return;
+  offPush=onSnapshot(query(collection(db,"pushEnvios"),orderBy("criado","desc"),limit(5)),desenharHistPush,
+    e=>{const h=$("pHist");if(h)h.textContent="Não consegui ler o histórico: "+(e.code||e.message)+" (confira as regras do Firestore para pushEnvios)."});
+}
+async function enviarPush(ti,ms,li,bt){
+  if(pushOcupado)return;
+  const titulo=ti.value.trim(),mensagem=ms.value.trim(),link=li.value.trim();
+  if(!titulo||!mensagem){pushStatus("Preencha o título e a mensagem.",true);return}
+  if(link&&!/^https:\/\/\S+$/i.test(link)){pushStatus("O link precisa começar com https://",true);return}
+  if(!PUSHCFG.repo){pushStatus("Falta informar o repositório do GitHub em PUSH_GITHUB, no loja-config.js.",true);return}
+  const tk=ghGet();
+  if(!tk){pushStatus("Cole o token do GitHub em “Acesso do GitHub” antes de enviar.",true);$("pGh").open=true;return}
+  const n=await atualizarContagem();
+  if(n===0){pushStatus("Nenhum aparelho autorizou as notificações ainda.",true);return}
+  if(!confirm("Enviar esta notificação"+(n!=null?" para "+n+" aparelho(s)":"")+"?\n\n"+titulo+"\n"+mensagem+(link?"\n"+link:"")))return;
+  const linkFinal=link||new URL("cliente.html",location.href).href,icone=new URL("icon-192.png",location.href).href;
+  const id=((crypto.randomUUID&&crypto.randomUUID())||Date.now()+"-"+Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9-]/g,"");
+  pushOcupado=true;bt.disabled=true;pushStatus("Enviando o pedido ao GitHub…");
+  const fim=()=>{pushOcupado=false;bt.disabled=false};
+  try{await setDoc(doc(db,"pushEnvios",id),{titulo,mensagem,link:linkFinal,status:"aguardando",total:n==null?0:n,criado:serverTimestamp()})}
+  catch(err){pushStatus("Não consegui registrar o envio: "+(err.code||err.message),true);fim();return}
+  const falha=async m=>{pushStatus("✖ "+m,true);try{await setDoc(doc(db,"pushEnvios",id),{status:"erro",erro:m},{merge:true})}catch(e){}fim()};
+  let r;
+  try{
+    r=await fetch("https://api.github.com/repos/"+PUSHCFG.repo+"/actions/workflows/"+encodeURIComponent(PUSHCFG.workflow||"enviar-push.yml")+"/dispatches",{
+      method:"POST",
+      headers:{"Accept":"application/vnd.github+json","Authorization":"Bearer "+tk,"X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
+      body:JSON.stringify({ref:PUSHCFG.ref||"main",inputs:{titulo,mensagem,link:linkFinal,icone,envio_id:id}})
+    });
+  }catch(err){await falha("Sem conexão com o GitHub. Tente de novo.");return}
+  if(r.status!==204){await falha(GH_ERROS[r.status]||"O GitHub respondeu com o erro "+r.status+".");return}
+  pushEnvioId=id;ti.value=ms.value=li.value="";
+  pushStatus("⏳ Pedido enviado! O GitHub leva de 10 a 60 segundos para disparar. O resultado aparece aqui.");
+  fim();
+}
+function montarPush(){
+  if(pushMontado)return;pushMontado=true;
+  const box=$("push"),campo=(rot,el)=>{const l=document.createElement("label");l.append(document.createTextNode(rot),el);return l};
+  const h=document.createElement("b");h.textContent="🔔 Enviar notificação push";
+  const f=document.createElement("form");f.id="fPush";
+  const ti=document.createElement("input");ti.maxLength=65;ti.autocomplete="off";ti.placeholder="ex.: Nova atualização!";
+  const ms=document.createElement("textarea");ms.rows=3;ms.maxLength=200;ms.placeholder="ex.: Temos novidades disponíveis. Acesse nosso site!";
+  const li=document.createElement("input");li.type="url";li.autocomplete="off";li.placeholder="https://… (em branco: abre o chat)";
+  const cont=document.createElement("div");cont.id="pCont";cont.setAttribute("role","status");
+  const lin=document.createElement("div");lin.className="lin";
+  const env=document.createElement("button");env.textContent="Enviar notificação";
+  lin.append(env,btn("↻ Recontar aparelhos",atualizarContagem,"sec"));
+  const st=document.createElement("div");st.id="pSt";st.setAttribute("role","status");st.setAttribute("aria-live","polite");
+  f.append(campo("Título",ti),campo("Mensagem",ms),campo("Link de destino (opcional)",li),cont,lin,st);
+  f.onsubmit=e=>{e.preventDefault();enviarPush(ti,ms,li,env)};
+  // token do GitHub: fica só neste navegador (não vai para o código nem para o Firebase)
+  const gh=document.createElement("details");gh.id="pGh";gh.open=!ghGet();
+  const sm=document.createElement("summary");sm.textContent="🔑 Acesso do GitHub";
+  const ex=document.createElement("div");ex.textContent="Cole aqui um token do GitHub (Settings › Developer settings › Fine-grained tokens), só para o repositório do site e com a permissão “Actions: Read and write”. Ele fica salvo apenas neste navegador.";
+  const tk=document.createElement("input");tk.type="password";tk.autocomplete="off";tk.placeholder=ghGet()?"Token salvo (cole outro para trocar)":"github_pat_…";tk.setAttribute("aria-label","Token do GitHub");
+  const lg=document.createElement("div");lg.className="lin";
+  lg.append(btn("Salvar token",()=>{const v=tk.value.trim();if(!v)return;ghSet(v);tk.value="";tk.placeholder="Token salvo (cole outro para trocar)";gh.open=false;pushStatus("✔ Token salvo neste navegador.")}),
+            btn("Remover token",()=>{ghSet("");tk.placeholder="github_pat_…";pushStatus("Token removido deste navegador.")},"sec"));
+  gh.append(sm,ex,tk,lg);
+  const hist=document.createElement("div");hist.id="pHist";
+  box.append(h,f,gh,hist);
+}
+$("pushBtn").onclick=()=>{
+  const on=$("push").classList.toggle("on");$("pushBtn").setAttribute("aria-expanded",String(on));
+  if(on){montarPush();atualizarContagem();ouvirPush()}
+};
+
 onAuthStateChanged(auth,u=>{
   if(u&&u.email)iniciar();
   else{
-    if(offList)offList();if(offMsgs)offMsgs();
+    if(offList)offList();if(offMsgs)offMsgs();if(offPush){offPush();offPush=null}
     $("desk").style.display="none";$("login").style.display="flex";
   }
 });

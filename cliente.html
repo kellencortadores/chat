@@ -311,6 +311,7 @@ function iniciar(){
   $("nome").style.display="none";$("salvar").hidden=true;$("f").style.display="flex";$("msgs").style.display="flex";
   escutar();
   mostrarPedido();
+  registrarPush(false).then(atualizarBotaoPush);
 }
 
 $("nomeOk").onclick=()=>{
@@ -511,6 +512,56 @@ $("pedidoOk").onclick=async()=>{
 $("pedidoNao").onclick=()=>{guardarPedido("");mostrarPedido()};
 window.addEventListener("hashchange",()=>{lerPedido();mostrarPedido()});
 lerPedido();
+
+// ---- avisos push (FCM): botão "🔔 Avisos" e registro do aparelho ----
+// Só aparece depois que a VAPID_KEY for preenchida no loja-config.js. O SDK é carregado sob demanda,
+// então se algo falhar aqui o chat continua funcionando normalmente.
+const VAPID_KEY=LOJA.VAPID_KEY||"";
+const pushOk=()=>!!VAPID_KEY&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+async function registrarPush(pedir){
+  try{
+    if(!pushOk()||!uid)return false;
+    if(Notification.permission==="default"){if(!pedir)return false;await Notification.requestPermission()}
+    if(Notification.permission!=="granted")return false;
+    const M=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js");
+    if(!(await M.isSupported()))return false;
+    // escopo próprio para não conflitar com o sw.js do chat
+    const reg=await navigator.serviceWorker.register("firebase-messaging-sw.js",{scope:"./fcm-push/"});
+    const messaging=M.getMessaging(app);
+    const token=await M.getToken(messaging,{vapidKey:VAPID_KEY,serviceWorkerRegistration:reg});
+    if(!token)return false;
+    if(!registrarPush.fg){
+      registrarPush.fg=true;
+      // página aberta: o FCM não mostra o aviso sozinho, então mostramos aqui
+      M.onMessage(messaging,p=>{
+        const n=p.notification||{},link=p.fcmOptions&&p.fcmOptions.link;
+        reg.showNotification(n.title||"Kellen Cortadores",{body:n.body||"",icon:n.icon||undefined,data:{linkPush:link||""}});
+      });
+    }
+    const chave=uid+"|"+token;let ant="",quando=0;
+    try{ant=localStorage.getItem("pushChave")||"";quando=+localStorage.getItem("pushEm")||0}catch(e){}
+    if(chave!==ant||Date.now()-quando>7*864e5){
+      const b=writeBatch(db);
+      b.set(doc(db,"pushTokens",uid),{token,plataforma:ehIOS?"iOS":ehAndroid?"Android":"Computador",atualizado:serverTimestamp()});
+      await b.commit();
+      try{localStorage.setItem("pushChave",chave);localStorage.setItem("pushEm",String(Date.now()))}catch(e){}
+    }
+    return true;
+  }catch(e){return false}
+}
+const bPush=document.createElement("button");bPush.type="button";bPush.textContent="🔔 Avisos";bPush.hidden=true;
+function atualizarBotaoPush(){bPush.hidden=!(pushOk()&&Notification.permission==="default")}
+bPush.onclick=async()=>{
+  bPush.disabled=true;
+  const ok=await registrarPush(true);
+  bPush.disabled=false;atualizarBotaoPush();
+  if(ok)aviso("Avisos ativados! Você vai receber as novidades 💜");
+  else if(Notification.permission==="denied")aviso("As notificações estão bloqueadas neste aparelho. Libere nas configurações do navegador para receber os avisos.");
+  else aviso("Não consegui ativar os avisos agora. Tente de novo em instantes.");
+  setTimeout(()=>aviso(""),7000);
+};
+$("atalhos").appendChild(bPush);
+atualizarBotaoPush();
 
 onAuthStateChanged(auth,u=>{
   if(!u)return;

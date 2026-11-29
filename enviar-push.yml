@@ -1,0 +1,53 @@
+name: Enviar notificação push
+
+# Disparado manualmente (pelo botão do painel ou pela aba Actions do GitHub).
+on:
+  workflow_dispatch:
+    inputs:
+      titulo:
+        description: Título da notificação
+        required: true
+        type: string
+      mensagem:
+        description: Texto da notificação
+        required: true
+        type: string
+      link:
+        description: Link aberto ao tocar (https://...)
+        required: false
+        type: string
+      icone:
+        description: URL do ícone (https://...)
+        required: false
+        type: string
+      envio_id:
+        description: Identificador do envio (preenchido pelo painel)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enviar-push
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install firebase-admin
+      # Os textos entram por variáveis de ambiente (nunca dentro do comando), por segurança.
+      - run: python enviar_push.py
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TITULO: ${{ inputs.titulo }}
+          MENSAGEM: ${{ inputs.mensagem }}
+          LINK: ${{ inputs.link }}
+          ICONE: ${{ inputs.icone }}
+          ENVIO_ID: ${{ inputs.envio_id }}

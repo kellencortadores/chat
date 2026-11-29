@@ -118,3 +118,12 @@ Com 10cm: R$30
 Com 11cm: R$32
 Com 12cm: R$34`]
 ];
+
+// ---- Notificações push (FCM) ----
+// Chave pública VAPID: Firebase Console > Configurações do projeto > Cloud Messaging >
+// Configuração da Web > "Gerar par de chaves". Cole aqui a chave que aparece (começa com B...).
+export const VAPID_KEY = "";
+
+// Onde o painel dispara o envio (workflow gratuito do GitHub Actions).
+// repo = "usuario/repositorio" do GitHub onde ficam painel.html e cliente.html.
+export const PUSH_GITHUB = { repo: "", workflow: "enviar-push.yml", ref: "main" };
