@@ -34,7 +34,12 @@ export const RESPOSTAS = [
 
 ⚠️ Faça isso antes de começar a conversar, para não perder o histórico.
 
-Depois é só abrir o ícone "Kellen" e me mandar mensagem ou foto! 💜`]
+Depois é só abrir o ícone "Kellen" e me mandar mensagem ou foto! 💜`],
+  ["Avisos", `🔔 Quer ser avisada das novidades?
+
+Toque no sininho "🔔 Avisos" aqui no chat (na linha de botões, ao lado de "Ver catálogo") e escolha "Permitir". Assim você recebe um aviso no celular quando eu tiver novidades! 💜
+
+📱 iPhone: abra o chat pelo ícone "Kellen" na tela inicial. No Safari comum o sininho não aparece.`]
 ];
 
 // Situação de cada conversa (menu no painel)
