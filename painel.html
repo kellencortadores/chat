@@ -1294,6 +1294,10 @@ function desenharHistPush(snap){
   const h=$("pHist");if(!h)return;h.innerHTML="";
   const t=document.createElement("b");t.textContent="Últimos envios";h.appendChild(t);
   if(snap.empty){const v=document.createElement("div");v.className="vazio";v.textContent="Nenhum envio ainda.";h.appendChild(v)}
+  if(!snap.empty){
+    const lim=btn("🗑 Limpar histórico",limparHistPush,"sec");lim.style.alignSelf="flex-start";lim.style.marginBottom="4px";
+    h.appendChild(lim);
+  }
   snap.forEach(d=>{
     const x=d.data(),row=document.createElement("div");row.className="h";
     const q=x.criado&&x.criado.toDate?x.criado.toDate().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"agora";
@@ -1302,6 +1306,18 @@ function desenharHistPush(snap){
     row.append(a,b);h.appendChild(row);
     if(d.id===pushEnvioId&&x.status!=="aguardando"){pushStatus(textoEnvio(x),x.status==="erro");pushEnvioId="";atualizarContagem()}
   });
+}
+async function limparHistPush(){
+  if(!confirm("Apagar todo o histórico de envios?\n\nIsso só limpa a lista aqui no painel. Quem já recebeu a notificação continua com ela, e os aparelhos cadastrados não mudam."))return;
+  try{
+    const snap=await getDocs(collection(db,"pushEnvios"));
+    for(let i=0;i<snap.docs.length;i+=400){
+      const b=writeBatch(db);
+      snap.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));
+      await b.commit();
+    }
+    pushStatus("✔ Histórico apagado.");
+  }catch(err){pushStatus("Não consegui apagar o histórico: "+(err.code||err.message),true)}
 }
 function ouvirPush(){
   if(offPush)return;
