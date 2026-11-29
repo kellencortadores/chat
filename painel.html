@@ -156,6 +156,10 @@ button#lupa{font-size:1.15rem}
 #pedidos .it .bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 #pedidos .it .bt button{background:none;color:var(--berry);border:1px solid var(--line);padding:3px 10px;font-weight:500;font-size:.8rem}
 #pedidos .vazio{color:var(--mute);font-size:.9rem}
+#pedidos .abas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;position:sticky;top:-10px;z-index:2;background:var(--bg);padding:2px 0 6px}
+#pedidos .abas button{background:none;color:var(--berry);border:1px solid var(--line);padding:4px 12px;font-weight:500;font-size:.85rem;border-radius:999px}
+#pedidos .abas button[aria-selected=true]{background:var(--berry);color:var(--bg);border-color:var(--berry);font-weight:700}
+#pedidos .it .bt select{padding:3px 6px;font-size:.8rem;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--ink)}
 #pedidos .env{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid var(--berry);border-radius:10px;background:var(--surf)}
 #pedidos .env .ch{display:flex;flex-wrap:wrap;gap:6px}
 #pedidos .env button.sec{background:none;color:var(--berry);border:1px solid var(--line)}
@@ -413,6 +417,14 @@ const ESTADOS=["Aberto","Em criação","Feito"];
 let cache={};
 const marcasDe=id=>{const c=chats.find(x=>x.id===id);return (c&&c.marcas)||{}};
 const listaMarcas=id=>Object.entries(marcasDe(id)).map(([mid,m])=>({mid,...m})).sort((a,b)=>a.n-b.n);
+// ---- abas do pedido: cada marca tem "grupo" (1 por padrão); cada aba tem seu próprio envio ----
+let grupoAtual=1;
+const grupoDe=m=>Number(m.grupo)||1;
+const nGrupos=id=>{const c=chats.find(x=>x.id===id)||{};return Math.max(1,Number(c.nGrupos)||1,...listaMarcas(id).map(grupoDe))};
+const listaGrupo=(id,g)=>listaMarcas(id).filter(m=>grupoDe(m)===g);
+const chaveEnvio=g=>g===1?"_envio":"_envio"+g;
+const semEnvioDe=(c,g)=>g===1?!!c.semEnvio:!!(c.semEnvioG&&c.semEnvioG[g]);
+const grupoNovo=()=>(!$("pedidos").hidden&&cur)?Math.min(grupoAtual,nGrupos(cur)):1;
 function proximoN(){const c=chats.find(x=>x.id===cur);return Math.max((c&&c.marcaSeq)||0,0,...listaMarcas(cur).map(m=>m.n))+1}
 const rotuloOrigem=m=>m.origem==="catalogo"?"📖 "+(m.modelo&&m.modelo.titulo?m.modelo.titulo:"catálogo"):m.origem==="novo"?"🆕 novo":"";
 const textoMarca=m=>"#"+m.n+" "+m.nome+(m.tamanho?" · "+m.tamanho:"")+(rotuloOrigem(m)?" · "+rotuloOrigem(m):"")+(m.estado&&m.estado!=="Aberto"?" · "+m.estado:"");
@@ -484,7 +496,7 @@ $("fMarca").onsubmit=async e=>{
   e.preventDefault();
   const chatId=cur,msgId=$("dlgMarca").dataset.msg;if(!chatId||!msgId)return;
   const ex=marcasDe(chatId)[msgId],n=ex?ex.n:proximoN();
-  const dados={n,nome:$("mNome").value.trim()||"Pedido "+n,tamanho:$("mTam").value.trim(),preco:parsePreco($("mPreco").value),obs:$("mObs").value.trim(),estado:$("mEst").value,origem:$("mOrig").value,modelo:$("mOrig").value==="catalogo"&&mModelo?{titulo:mModelo.titulo,tema:mModelo.tema||"",url:mModelo.url||""}:null,em:ex?ex.em:Date.now()};
+  const dados={n,nome:$("mNome").value.trim()||"Pedido "+n,tamanho:$("mTam").value.trim(),preco:parsePreco($("mPreco").value),obs:$("mObs").value.trim(),estado:$("mEst").value,origem:$("mOrig").value,modelo:$("mOrig").value==="catalogo"&&mModelo?{titulo:mModelo.titulo,tema:mModelo.tema||"",url:mModelo.url||""}:null,em:ex?ex.em:Date.now(),grupo:ex?grupoDe(ex):grupoNovo()};
   $("dlgMarca").hidden=true;erro("");
   const corpo={marcas:{[msgId]:dados}};if(!ex)corpo.marcaSeq=n;
   try{await setDoc(doc(db,"chats",chatId),corpo,{merge:true})}catch(err){erro("Não consegui salvar a marcação: "+(err.code||err.message))}
@@ -523,7 +535,7 @@ async function separarPedido(msgId){
     const it=prod&&prod.itens.find(q=>q.nome===l.nome);
     const preco=l.preco!=null?l.preco:(it&&it.preco!=null?it.preco:null);
     marcas[msgId+"_i"+(i+1)]={n,nome:tm?tm[1]:l.nome,tamanho:tm?tm[2].replace(/\s+/g,""):"",preco,obs:"",estado:ESTADOS[0],origem:"catalogo",
-      modelo:prod?{titulo:prod.titulo,tema:prod.tema||"",url:prod.url||""}:null,msg:msgId,em:Date.now()};
+      modelo:prod?{titulo:prod.titulo,tema:prod.tema||"",url:prod.url||""}:null,msg:msgId,em:Date.now(),grupo:grupoNovo()};
   });
   erro("");
   try{
@@ -557,7 +569,7 @@ function textoOrcamento(L){
 }
 // ---- lista para o programa Atalhos_do_Painel.py: cria a pasta da cliente, os atalhos e as pastas locais ----
 async function copiarParaAtalhos(){
-  const L=listaMarcas(cur),c=chats.find(q=>q.id===cur);if(!L.length)return;
+  const L=listaGrupo(cur,grupoAtual),c=chats.find(q=>q.id===cur);if(!L.length)return;
   const semOrigem=L.filter(m=>m.origem!=="catalogo"&&m.origem!=="novo"&&!ehEnvio(m));
   if(semOrigem.length&&!confirm(semOrigem.length+" item(ns) sem origem definida (catálogo ou novo) ficarão de fora:\n\n"+semOrigem.map(m=>"- "+nomeOrc(m)).join("\n")+"\n\nOK para copiar o resto?"))return;
   const itens=[];
@@ -577,34 +589,34 @@ async function copiarParaAtalhos(){
   catch(e){erro("Não consegui copiar.")}
 }
 function copiarOrcamento(){
-  const L=listaMarcas(cur);if(!L.length)return;
+  const L=listaGrupo(cur,grupoAtual);if(!L.length)return;
   const zero=L.filter(m=>!m.preco);
   if(zero.length&&!confirm("Estes itens estão com valor R$ 0,00:\n\n"+zero.map(m=>"- "+nomeOrc(m)).join("\n")+"\n\nOK para copiar mesmo assim?"))return;
   navigator.clipboard.writeText(textoOrcamento(L)).then(()=>avisoRapido("✔ Orçamento copiado."),()=>erro("Não consegui copiar."));
 }
 function copiarResumo(){
-  const c=chats.find(x=>x.id===cur),L=listaMarcas(cur);
-  const t="Pedidos de "+((c&&c.nome)||"cliente")+"\n"+L.map(m=>"\n"+textoMarca(m)+(m.obs?"\n   "+m.obs.replace(/\n/g,"\n   "):"")).join("\n");
+  const c=chats.find(x=>x.id===cur),L=listaGrupo(cur,grupoAtual);
+  const t="Pedidos de "+((c&&c.nome)||"cliente")+(nGrupos(cur)>1?" (Pedido "+grupoAtual+")":"")+"\n"+L.map(m=>"\n"+textoMarca(m)+(m.obs?"\n   "+m.obs.replace(/\n/g,"\n   "):"")).join("\n");
   navigator.clipboard.writeText(t).then(()=>avisoRapido("✔ Resumo copiado."),()=>erro("Não consegui copiar."));
 }
 // ---- etapas do pedido: 1) itens  2) envio  3) pronto (copiar) ----
 let concluiu=false,reabrir=false,envSel="",envPreco="";
-const zerarEtapas=()=>{concluiu=false;reabrir=false;envSel="";envPreco=""};
+const zerarEtapas=()=>{concluiu=false;reabrir=false;envSel="";envPreco="";grupoAtual=1};
 const ENVIOS=["SEDEX","PAC","FRETE","RETIRADA"];
 async function confirmarEnvio(){
-  const chatId=cur;if(!chatId||!envSel)return;
+  const chatId=cur,g=grupoAtual;if(!chatId||!envSel)return;
   const marcas={};
-  listaMarcas(chatId).filter(ehEnvio).forEach(m=>{marcas[m.mid]=deleteField()}); // tira envios antigos (evita duplicar)
+  listaGrupo(chatId,g).filter(ehEnvio).forEach(m=>{marcas[m.mid]=deleteField()}); // tira envios antigos (evita duplicar)
   const corpo={marcas};
-  if(envSel==="RETIRADA"){corpo.semEnvio=true}
+  if(envSel==="RETIRADA"){if(g===1)corpo.semEnvio=true;else corpo.semEnvioG={[g]:true}}
   else{
     const txt=envPreco.trim(),preco=txt?parsePreco(txt):null;
     if(txt&&preco===null){erro("Valor do envio inválido. Use só números, ex.: 22,00");return}
     if(preco===null&&!confirm("O envio está sem valor (R$ 0,00). Confirmar assim mesmo?"))return;
-    const ex=marcasDe(chatId)["_envio"],n=ex?ex.n:proximoN();
-    marcas["_envio"]={n,nome:envSel,tamanho:"",preco,obs:"",estado:ESTADOS[0],origem:"",modelo:null,em:ex?ex.em:Date.now()};
+    const ch=chaveEnvio(g),ex=marcasDe(chatId)[ch],n=ex?ex.n:proximoN();
+    marcas[ch]={n,nome:envSel,tamanho:"",preco,obs:"",estado:ESTADOS[0],origem:"",modelo:null,em:ex?ex.em:Date.now(),grupo:g};
     if(!ex)corpo.marcaSeq=n;
-    corpo.semEnvio=false;
+    if(g===1)corpo.semEnvio=false;else corpo.semEnvioG={[g]:false};
   }
   erro("");
   try{await setDoc(doc(db,"chats",chatId),corpo,{merge:true});reabrir=false;envSel="";envPreco="";desenharPedidos()}
@@ -635,18 +647,35 @@ function caixaEnvio(){
 function desenharPedidos(){
   const p=$("pedidos");if(p.hidden||!cur)return;
   p.innerHTML="";
-  const c=chats.find(x=>x.id===cur)||{},L=listaMarcas(cur),Li=L.filter(m=>!ehEnvio(m)),Le=L.filter(ehEnvio);
-  const definido=Le.length>0||!!c.semEnvio,etapa=(definido&&!reabrir)?"pronto":(concluiu?"envio":"itens");
+  const c=chats.find(x=>x.id===cur)||{},NG=nGrupos(cur);
+  if(grupoAtual>NG)grupoAtual=NG;
+  const G=grupoAtual,L=listaGrupo(cur,G),Li=L.filter(m=>!ehEnvio(m)),Le=L.filter(ehEnvio);
+  const trocarAba=g=>{if(g!==grupoAtual){grupoAtual=g;concluiu=false;reabrir=false;envSel="";envPreco=""}desenharPedidos()};
+  const abas=document.createElement("div");abas.className="abas";abas.setAttribute("role","tablist");abas.setAttribute("aria-label","Divisões do pedido");
+  for(let g=1;g<=NG;g++){
+    const q=listaGrupo(cur,g).filter(m=>!ehEnvio(m)).length;
+    const b=btn("Pedido "+g+(q?" ("+q+")":""),()=>trocarAba(g));b.setAttribute("role","tab");b.setAttribute("aria-selected",String(g===G));abas.appendChild(b);
+  }
+  abas.appendChild(btn("＋ Nova aba",async()=>{
+    try{await setDoc(doc(db,"chats",cur),{nGrupos:NG+1},{merge:true});trocarAba(NG+1)}catch(err){erro("Não consegui criar a aba: "+(err.code||err.message))}
+  }));
+  if(G===NG&&G>1&&!Li.length)abas.appendChild(btn("Remover esta aba",async()=>{
+    const upd={nGrupos:NG-1,semEnvioG:{[G]:deleteField()}};const mm={};L.forEach(m=>{mm[m.mid]=deleteField()});if(Object.keys(mm).length)upd.marcas=mm;
+    try{await setDoc(doc(db,"chats",cur),upd,{merge:true});trocarAba(NG-1)}catch(err){erro("Não consegui remover a aba: "+(err.code||err.message))}
+  }));
+  p.appendChild(abas);
+  const definido=Le.length>0||semEnvioDe(c,G),etapa=(definido&&!reabrir)?"pronto":(concluiu?"envio":"itens");
   const top=document.createElement("div");top.className="topo";
   const t=document.createElement("b");
   t.textContent=Li.length?"📌 "+Li.length+(Li.length===1?" item":" itens"):"📌 Nada marcado ainda";
   if(Li.some(m=>m.preco!=null))t.textContent+=" · "+fmtBRL(somaMarcas(Li));
   if(etapa==="pronto"&&Le.length)t.textContent+=" + envio "+fmtBRL(somaMarcas(Le))+" = "+fmtBRL(somaMarcas(L));
+  if(NG>1)t.textContent="Pedido "+G+" · "+t.textContent;
   top.appendChild(t);
   if(etapa==="itens"&&Li.length)top.append(btn("✅ Concluir itens e definir envio",()=>{concluiu=true;desenharPedidos()}));
   if(etapa==="pronto")top.append(btn("💰 Copiar orçamento",copiarOrcamento),btn("📁 Copiar para atalhos",copiarParaAtalhos),btn("📋 Copiar resumo",copiarResumo));
   p.appendChild(top);
-  if(!L.length){const v=document.createElement("div");v.className="vazio";v.textContent="Toque em “📌 Marcar” numa mensagem (no computador ele aparece ao passar o mouse) para destacar um item (catálogo ou logomarca) e anotar nome, tamanho e observações. O envio é definido numa etapa separada.";p.appendChild(v)}
+  if(!L.length){const v=document.createElement("div");v.className="vazio";v.textContent=NG>1?"Esta aba está vazia. Use “Mover para…” num item de outra aba, ou marque uma mensagem com ela aberta.":"Toque em “📌 Marcar” numa mensagem (no computador ele aparece ao passar o mouse) para destacar um item (catálogo ou logomarca) e anotar nome, tamanho e observações. O envio é definido numa etapa separada.";p.appendChild(v)}
   const linha=m=>{
     const msg=cache[m.msg||m.mid],it=document.createElement("div");it.className="it";
     if(msg&&msg.imagem){const i=document.createElement("img");i.src=msg.imagem;i.alt="Foto do pedido "+m.n;i.onclick=()=>ampliar(msg.imagem);it.appendChild(i)}
@@ -658,6 +687,16 @@ function desenharPedidos(){
     const bt=document.createElement("div");bt.className="bt";
     if(cache[m.msg||m.mid])bt.appendChild(btn("Ver na conversa",()=>verNaConversa(m.msg||m.mid)));
     bt.appendChild(btn("Editar",()=>abrirMarca(m.mid)));
+    const mv=document.createElement("select");mv.setAttribute("aria-label","Mover o item "+m.n+" para outra aba");
+    const o0=document.createElement("option");o0.value="";o0.textContent="Mover para…";mv.appendChild(o0);
+    for(let g=1;g<=NG;g++)if(g!==G){const o=document.createElement("option");o.value=String(g);o.textContent="Pedido "+g;mv.appendChild(o)}
+    const on=document.createElement("option");on.value="nova";on.textContent="＋ Nova aba";mv.appendChild(on);
+    mv.onchange=async()=>{
+      if(!mv.value)return;let g=mv.value==="nova"?NG+1:Number(mv.value);
+      const upd={marcas:{[m.mid]:{grupo:g}}};if(g>NG)upd.nGrupos=g;
+      try{await setDoc(doc(db,"chats",cur),upd,{merge:true});avisoRapido("✔ Item #"+m.n+" movido para o Pedido "+g+".")}catch(err){erro("Não consegui mover: "+(err.code||err.message))}
+    };
+    bt.appendChild(mv);
     tx.appendChild(bt);it.appendChild(tx);p.appendChild(it);
   };
   Li.forEach(linha);
@@ -670,7 +709,7 @@ function desenharPedidos(){
     const sm=document.createElement("small");sm.textContent=Le.length?"A pasta "+Le.map(m=>m.nome).join("/")+" com o valor é criada junto com os atalhos.":"Nenhuma pasta de envio será criada.";h.appendChild(sm);
     h.appendChild(btn("Alterar envio",()=>{
       reabrir=true;concluiu=true;
-      const e=Le[0];envSel=c.semEnvio&&!e?"RETIRADA":(e?String(e.nome).toUpperCase():"");
+      const e=Le[0];envSel=semEnvioDe(c,G)&&!e?"RETIRADA":(e?String(e.nome).toUpperCase():"");
       envPreco=e&&e.preco!=null?precoTxt(e.preco):"";desenharPedidos();
     },"sec"));
     p.appendChild(h);
