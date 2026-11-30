@@ -771,7 +771,7 @@ function desenharPedidos(){
   if(etapa==="pronto"&&Le.length)t.textContent+=" + envio "+fmtBRL(somaMarcas(Le))+" = "+fmtBRL(somaMarcas(L));
   top.appendChild(t);
   if(etapa==="itens"&&Li.length)top.append(btn("✅ Concluir itens e definir envio",()=>{concluiu=true;desenharPedidos()}));
-  if(Li.length&&etapa!=="envio")top.append(btn("💬 Enviar lista na conversa",compartilharLista,"sec"),btn("🖼 Enviar lista como imagem",listaComoImagem,"sec"));
+  if(Li.length)top.append(btn("💬 Enviar lista na conversa",compartilharLista,"sec"),btn("🖼 Enviar lista como imagem",listaComoImagem,"sec"));
   if(etapa==="pronto")top.append(btn("💰 Copiar orçamento",copiarOrcamento),btn("📁 Copiar para atalhos",copiarParaAtalhos),btn("📋 Copiar resumo",copiarResumo));
   p.appendChild(top);
   if(!L.length){const v=document.createElement("div");v.className="vazio";v.textContent="Toque em “📌 Marcar” numa mensagem (no computador ele aparece ao passar o mouse) para destacar um item (catálogo ou logomarca) e anotar nome, tamanho e observações. O envio é definido numa etapa separada.";p.appendChild(v)}
