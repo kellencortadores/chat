@@ -606,15 +606,14 @@ function copiarResumo(){
 // ---- compartilhar a lista na conversa: monta um texto limpo para a cliente (sem observações, estado ou origem, que são só seus) ----
 function textoParaCliente(L,semEnvio){
   const Li=L.filter(m=>!ehEnvio(m)),Le=L.filter(ehEnvio);
-  let t="Oi! 😊 Segue a lista dos itens que separei para você:\n\n";
-  Li.forEach((m,i)=>{t+=(i+1)+". "+nomeOrc(m)+(m.preco?" — "+fmtBRL(m.preco):"")+"\n"});
-  if(Le.length)Le.forEach(m=>{t+="\n🚚 "+nomeOrc(m)+(m.preco?" — "+fmtBRL(m.preco):"")});
-  else if(semEnvio)t+="\n🚚 Retirada (sem envio)";
-  const sem=Li.filter(m=>!m.preco).length;
-  if(!sem&&Li.length){
-    t+="\n\n💰 "+(Le.length?"Total com envio: ":semEnvio?"Total: ":"Total dos itens (envio a combinar): ")+fmtBRL(somaMarcas(L));
-  }
-  return t.replace(/\n+$/,"")+"\n\nSe estiver tudo certo, me avise para seguirmos! 💜";
+  const preco=m=>m.preco?" — "+fmtBRL(m.preco):"";
+  const blocos=["Oi! 😊 Segue a lista dos itens que separei para você:"];
+  if(Li.length)blocos.push(Li.map((m,i)=>(i+1)+". "+nomeOrc(m)+preco(m)).join("\n"));
+  if(Le.length)blocos.push(Le.map(m=>"🚚 "+nomeOrc(m)+preco(m)).join("\n"));
+  else if(semEnvio)blocos.push("🚚 Retirada (sem envio)");
+  if(Li.length&&!Li.some(m=>!m.preco))blocos.push("💰 "+(Le.length?"Total com envio: ":semEnvio?"Total: ":"Total dos itens (envio a combinar): ")+fmtBRL(somaMarcas(L)));
+  blocos.push("Se estiver tudo certo, me avise para seguirmos! 💜");
+  return blocos.join("\n\n");
 }
 function colocarNaCaixa(t){
   const box=$("txt"),atual=box.value.trim();
@@ -824,6 +823,7 @@ if(POP){$("pedidos").hidden=false;$("pedidos").innerHTML='<div class="vazio">Esc
 $("popBtn").onclick=()=>{
   const w=window.open(location.pathname+"#pedidos","painelPedidos","popup=yes,width=560,height=860");
   if(!w){erro("O navegador bloqueou a janela. Libere os pop-ups deste site e tente de novo.");return}
+  try{if(w.location.href!=="about:blank")w.location.reload()}catch(e){}
   try{w.focus()}catch(e){}
   setTimeout(()=>{if(cur&&canal)canal.postMessage({id:cur})},1500);
 };
