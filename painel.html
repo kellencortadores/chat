@@ -41,6 +41,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--butter);outline
 .titulo{font-weight:700;padding:0 0 8px;margin-bottom:8px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 #apagar{display:none;background:none;color:#B3261E;border:1px solid var(--line);padding:4px 10px;font-weight:400}
 @media(prefers-color-scheme:dark){#apagar{color:#F2B8B5}}
+#limpar{display:none;background:none;color:var(--mute);border:1px solid var(--line);padding:4px 10px;font-weight:400}
 #titulo{flex:1 1 140px;min-width:0}
 #msgs{flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:6px;max-height:460px}
 .m{max-width:80%;padding:8px 11px;border-radius:16px;word-wrap:break-word;white-space:pre-wrap}
@@ -215,7 +216,7 @@ body.pop #pedidos{max-height:none;font-size:1.05rem}
 <div id="resumo" role="region" aria-label="Pendências de atendimento"></div>
 <div class="cols">
 <div id="list"></div>
-<div class="conv"><div class="titulo"><span id="titulo">Nenhuma conversa aberta</span><select id="sit" aria-label="Situação da conversa"></select><button id="renBtn" type="button">✏️ Renomear</button><button id="pedBtn" type="button" aria-expanded="false" aria-controls="pedidos">📌 Pedidos</button><button id="popBtn" type="button" title="Abre os pedidos numa janela separada, para arrastar ao outro monitor">🗗 Janela</button><button id="lembBtn" type="button" aria-expanded="false" aria-controls="lemb">⏰ Lembrete</button><button id="apagar" type="button">🗑 Apagar</button></div>
+<div class="conv"><div class="titulo"><span id="titulo">Nenhuma conversa aberta</span><select id="sit" aria-label="Situação da conversa"></select><button id="renBtn" type="button">✏️ Renomear</button><button id="pedBtn" type="button" aria-expanded="false" aria-controls="pedidos">📌 Pedidos</button><button id="popBtn" type="button" title="Abre os pedidos numa janela separada, para arrastar ao outro monitor">🗗 Janela</button><button id="lembBtn" type="button" aria-expanded="false" aria-controls="lemb">⏰ Lembrete</button><button id="limpar" type="button" title="Apaga as mensagens e mantém só o que está marcado (📌)">🧹 Limpar</button><button id="apagar" type="button">🗑 Apagar</button></div>
 <div id="pedidos" hidden role="region" aria-label="Pedidos marcados nesta conversa"></div>
 <div id="lemb" hidden><input id="lembTexto" placeholder="O que preciso devolver a ela? (opcional)" maxlength="120" autocomplete="off" aria-label="Anotação do lembrete"><div class="ch" id="lembRap"></div><div class="lin"><input id="lembQuando" type="datetime-local" aria-label="Data e hora do lembrete"><button id="lembOk" type="button">Agendar</button><button id="lembDel" type="button">Remover</button></div></div><div id="msgs" aria-live="polite"><p class="empty">Escolha uma conversa.</p></div>
 <div id="rap"></div><input id="busca" placeholder="🔎 Buscar produto do catálogo para enviar (ex.: astro)" autocomplete="off" aria-label="Buscar produto" hidden><div id="res"></div>
@@ -883,7 +884,7 @@ function abrir(id){
   if(id!==cur){gravador.descartar();zerarEtapas()}
   cur=id;
   if(canal&&!POP)canal.postMessage({id});
-  $("apagar").style.display="inline-block";$("sit").style.display="inline-block";$("renBtn").style.display="inline-block";$("pedBtn").style.display="inline-block";$("popBtn").style.display="inline-block";$("pedidos").hidden=true;$("pedBtn").setAttribute("aria-expanded","false");$("lembBtn").style.display="inline-block";$("lemb").hidden=true;$("lembBtn").setAttribute("aria-expanded","false");
+  $("apagar").style.display="inline-block";$("limpar").style.display="inline-block";$("sit").style.display="inline-block";$("renBtn").style.display="inline-block";$("pedBtn").style.display="inline-block";$("popBtn").style.display="inline-block";$("pedidos").hidden=true;$("pedBtn").setAttribute("aria-expanded","false");$("lembBtn").style.display="inline-block";$("lemb").hidden=true;$("lembBtn").setAttribute("aria-expanded","false");
   if(offMsgs)offMsgs();
   const c0=chats.find(c=>c.id===id);$("titulo").textContent=c0?(c0.nome||"Cliente"):"";
   setDoc(doc(db,"chats",id),{naoLidas:0},{merge:true});
@@ -1159,6 +1160,24 @@ $("renBtn").onclick=async()=>{
   catch(err){erro("Não consegui renomear: "+(err.code||err.message))}
 };
 
+// limpa a conversa: apaga as mensagens e mantém só o que está marcado (📌) e os arquivos guardados (🗂)
+$("limpar").onclick=async()=>{
+  if(!cur)return;
+  const id=cur,c=chats.find(x=>x.id===id);
+  const manter=new Set();
+  Object.entries(marcasDe(id)).forEach(([mid,m])=>{manter.add(mid);if(m&&m.msg)manter.add(m.msg)});
+  const apagar=Object.entries(cache).filter(([mid,m])=>!manter.has(mid)&&!(m&&m.arquivo)).map(([mid])=>mid);
+  const fica=Object.keys(cache).length-apagar.length;
+  if(!apagar.length){avisoRapido("Nada para limpar: tudo aqui está marcado.");return}
+  if(!confirm('Limpar a conversa com "'+((c&&c.nome)||"Cliente")+'"?\n\nVão ser apagadas '+apagar.length+' mensagens.\nFicam '+fica+' (marcadas 📌 e arquivos guardados).\n\nNão tem volta.'))return;
+  try{
+    let b=writeBatch(db),n=0;
+    for(const mid of apagar){b.delete(doc(db,"chats",id,"messages",mid));if(++n===400){await b.commit();b=writeBatch(db);n=0}}
+    if(n)await b.commit();
+    avisoRapido("✔ Conversa limpa: "+apagar.length+" mensagens apagadas.");
+  }catch(err){erro("Não consegui limpar: "+(err.code||err.message))}
+};
+
 // apaga a conversa inteira: primeiro as mensagens, depois o documento da conversa
 $("apagar").onclick=async()=>{
   if(!cur)return;
@@ -1167,7 +1186,7 @@ $("apagar").onclick=async()=>{
   try{
     if(offMsgs){offMsgs();offMsgs=null}
     cur=null;gravador.descartar();
-    $("titulo").textContent="Nenhuma conversa aberta";$("apagar").style.display="none";$("sit").style.display="none";$("renBtn").style.display="none";$("pedBtn").style.display="none";$("popBtn").style.display="none";$("pedidos").hidden=true;$("lembBtn").style.display="none";$("lemb").hidden=true;
+    $("titulo").textContent="Nenhuma conversa aberta";$("apagar").style.display="none";$("limpar").style.display="none";$("sit").style.display="none";$("renBtn").style.display="none";$("pedBtn").style.display="none";$("popBtn").style.display="none";$("pedidos").hidden=true;$("lembBtn").style.display="none";$("lemb").hidden=true;
     $("msgs").innerHTML='<p class="empty">Escolha uma conversa.</p>';
     const snap=await getDocs(collection(db,"chats",id,"messages"));
     let b=writeBatch(db),n=0;
