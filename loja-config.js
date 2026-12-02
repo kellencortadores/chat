@@ -5,9 +5,7 @@ export const CATALOGO_URL = "https://kellencortadores.github.io/catalogo/";
 // Respostas rápidas do painel: [nome do botão, texto]. Ao tocar, o texto vai para a caixa e você ainda pode editar antes de enviar.
 export const RESPOSTAS = [
   ["Já te respondo", "Oi! Já te respondo, só um instante 😊"],
-  ["Pix", "Segue a chave Pix: 21825781885"],
   ["Prazo", "O prazo de produção é de (X) dias úteis após a confirmação do pagamento."],
-  ["Retirada", "Retirada na R. Haiti, 331, Apto 83B, Jardim América, próximo ao Shopping Jardim Oriente. Google Maps: https://maps.app.goo.gl/PZDV84XhJwnnshGd9"],
   ["Horários retirada", `📦 Horários Disponíveis para Retirada
 ━━━━━━━━━━━━━━━━━━━━━━━
 🗓 Segunda a Sexta
