@@ -555,7 +555,11 @@ function botaoSeparar(msgId){
   const rotulo=()=>{b.textContent=feito?"✂️ Itens separados (ver em Pedidos)":"✂️ Separar em itens"};rotulo();
   b.onclick=async()=>{
     if(feito){$("pedidos").hidden=false;$("pedBtn").setAttribute("aria-expanded","true");desenharPedidos();return}
-    if(await separarPedido(msgId)){feito=true;rotulo()}
+    if(await separarPedido(msgId)){
+      feito=true;rotulo();
+      $("pedidos").hidden=false;$("pedBtn").setAttribute("aria-expanded","true");desenharPedidos();
+      await copiarParaAtalhos(); // já deixa a lista na área de transferência para colar no Atalhos do Painel
+    }
   };
   return b;
 }
@@ -760,6 +764,11 @@ function caixaEnvio(){
   return box;
 }
 function desenharPedidos(){
+  try{desenharPedidosImpl()}
+  catch(e){console.error(e);erro("Erro ao desenhar os pedidos: "+(e.message||e));
+    const p=$("pedidos");if(p&&!p.hidden&&!p.children.length){p.appendChild(btn("Tentar de novo",()=>{zerarEtapas();desenharPedidos()},"sec"))}}
+}
+function desenharPedidosImpl(){
   const p=$("pedidos");if(p.hidden||!cur)return;
   p.innerHTML="";
   const c=chats.find(x=>x.id===cur)||{},L=listaMarcas(cur),Li=L.filter(m=>!ehEnvio(m)),Le=L.filter(ehEnvio);
@@ -770,9 +779,9 @@ function desenharPedidos(){
   if(Li.some(m=>m.preco!=null))t.textContent+=" · "+fmtBRL(somaMarcas(Li));
   if(etapa==="pronto"&&Le.length)t.textContent+=" + envio "+fmtBRL(somaMarcas(Le))+" = "+fmtBRL(somaMarcas(L));
   top.appendChild(t);
-  if(etapa==="itens"&&Li.length)top.append(btn("✅ Concluir itens e definir envio",()=>{concluiu=true;desenharPedidos()}));
-  if(Li.length)top.append(btn("💬 Enviar lista na conversa",compartilharLista,"sec"),btn("🖼 Enviar lista como imagem",listaComoImagem,"sec"));
-  if(etapa==="pronto")top.append(btn("💰 Copiar orçamento",copiarOrcamento),btn("📁 Copiar para atalhos",copiarParaAtalhos),btn("📋 Copiar resumo",copiarResumo));
+  if(Li.length)top.append(btn("📁 Copiar para atalhos",copiarParaAtalhos));
+  if(etapa==="itens"&&Li.length)top.append(btn("🚚 Definir envio (correio)",()=>{concluiu=true;desenharPedidos()},"sec"));
+  if(Li.length)top.append(btn("💰 Copiar orçamento",copiarOrcamento,"sec"),btn("📋 Copiar resumo",copiarResumo,"sec"),btn("💬 Enviar lista na conversa",compartilharLista,"sec"),btn("🖼 Enviar lista como imagem",listaComoImagem,"sec"));
   p.appendChild(top);
   if(!L.length){const v=document.createElement("div");v.className="vazio";v.textContent="Toque em “📌 Marcar” numa mensagem (no computador ele aparece ao passar o mouse) para destacar um item (catálogo ou logomarca) e anotar nome, tamanho e observações. O envio é definido numa etapa separada.";p.appendChild(v)}
   const linha=m=>{
